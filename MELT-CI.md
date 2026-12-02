@@ -22,7 +22,7 @@ AnyKernel3 zip。
 2. 运行 `KMI_function_symbols_test.py` 校验内核导出的 KMI 符号 CRC 与
    `android/abi_gki_aarch64.xml` 是否一致；
 3. 以 `Pzqqt/AnyKernel3` 的 `Marble-Melt` 分支为模板打包；
-4. 上传 artifact，并创建一个带 zip 和 sha256 的 **GitHub Release**。
+4. 上传 artifact（**不创建 Release**，仅供自己下载使用）。
 
 ## 产物说明
 
@@ -46,3 +46,4 @@ KMI 符号 CRC 与 ABI 一致，因此 HyperOS 原厂的 vendor 模块可以继�
 - 未内置 KernelSU；需要 root 可以之后用 KernelSU 官方的 LKM 方式安装。
 - 如果刷入后无法开机，用备份的 boot.img 恢复，或在 fastboot 下刷回原厂 boot。
 - 上游更新后：在 GitHub 上 **Sync fork**，再手动运行一次 workflow 即可。
+- 本仓库仅作个人自用，CI 只上传 artifact，不发布 Release。

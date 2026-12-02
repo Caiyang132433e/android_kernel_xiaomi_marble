@@ -15,7 +15,7 @@ on:
       - 'ci/**'
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: melt-build-${{ github.ref }}
@@ -116,17 +116,3 @@ jobs:
             kmi-check.log
           if-no-files-found: error
           compression-level: 0
-
-      - name: Create GitHub Release
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euxo pipefail
-          tag="melt-ci-${VERSION_TAG}-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "Melt Kernel ${VERSION_TAG} for marble (${GITHUB_SHA:0:7})" \
-            --notes "Melt Kernel for marble/marblein built from melt-rebase ${GITHUB_SHA} with Slim LLVM 23.1.7. Kernel Image only; stock dtb/dtbo and vendor modules are kept. KMI CRC check: $(tail -n 1 kmi-check.log 2>/dev/null || echo 'not available')" \
-            "Melt-Kernel-marble-${VERSION_TAG}.zip" \
-            "Melt-Kernel-marble-${VERSION_TAG}.zip.sha256"
