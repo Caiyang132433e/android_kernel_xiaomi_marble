@@ -1,0 +1,118 @@
+name: Build Melt Kernel (marble)
+
+on:
+  workflow_dispatch:
+    inputs:
+      kernel_version:
+        description: 'Version label (used in LOCALVERSION and the zip name)'
+        required: false
+        default: 'v5.3-ci'
+  push:
+    branches:
+      - melt-rebase
+    paths:
+      - '.github/workflows/build-melt.yml'
+      - 'ci/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: melt-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build Image + AnyKernel3 zip
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      VERSION_TAG: ${{ inputs.kernel_version || 'v5.3-ci' }}
+
+    steps:
+      - name: Free disk space
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: true
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap: false
+
+      - name: Set up swap
+        uses: pierotofy/set-swap-space@master
+        with:
+          swap-size-gb: 16
+
+      - name: Checkout kernel source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Cache Slim LLVM
+        id: llvm-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/build_toolchain/llvm-23.1.7-x86_64.tar.xz
+          key: slim-llvm-23.1.7-x86_64-v1
+
+      - name: Download Slim LLVM 23.1.7
+        if: steps.llvm-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euxo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends aria2
+          mkdir -p ~/build_toolchain
+          aria2c -x 8 -s 8 -k 1M -d ~/build_toolchain -o llvm-23.1.7-x86_64.tar.xz \
+            https://mirrors.edge.kernel.org/pub/tools/llvm/files/llvm-23.1.7-x86_64.tar.xz
+
+      - name: Install dependencies and extract toolchain
+        run: |
+          set -euxo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison flex libssl-dev libelf-dev python3 python3-pip zip unzip xz-utils
+          python3 -m pip install --break-system-packages -q rich lxml
+          cd ~/build_toolchain
+          tar -xJf llvm-23.1.7-x86_64.tar.xz
+          ~/build_toolchain/llvm-23.1.7-x86_64/bin/clang --version | head -n 1
+          df -h /
+
+      - name: Build kernel Image
+        run: |
+          set -euxo pipefail
+          chmod +x ci/build.sh
+          ./ci/build.sh
+
+      - name: Check KMI symbol CRCs
+        continue-on-error: true
+        run: |
+          python3 KMI_function_symbols_test.py | tee kmi-check.log
+
+      - name: Package AnyKernel3 zip
+        run: |
+          set -euxo pipefail
+          git clone --depth 1 -b Marble-Melt https://github.com/Pzqqt/AnyKernel3.git ak3
+          cp ci/anykernel.sh ak3/anykernel.sh
+          cp out/arch/arm64/boot/Image ak3/Image
+          (
+            cd ak3
+            zip -r9 "../Melt-Kernel-marble-${VERSION_TAG}.zip" \
+              META-INF tools anykernel.sh Image LICENSE banner
+          )
+          sha256sum "Melt-Kernel-marble-${VERSION_TAG}.zip" \
+            > "Melt-Kernel-marble-${VERSION_TAG}.zip.sha256"
+          ls -lh Melt-Kernel-marble-*
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Melt-Kernel-marble-${{ env.VERSION_TAG }}
+          path: |
+            Melt-Kernel-marble-*.zip
+            Melt-Kernel-marble-*.zip.sha256
+            kmi-check.log
+          if-no-files-found: error
+          compression-level: 0
